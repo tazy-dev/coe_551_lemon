@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemon Packet Tracer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an operator console that lets you follow one packet through Lemon, step by step
+   IDEA: a packet tracer: the packet, its three hashes, the switch memory (layers of slots, each slot a bitmap), the controller's OR and its maths
+   PICTURE: each layer drawn as a strip of slot tiles with the victim's slot zoomed open; beside it the OR of both switches
+   COLOUR and TYPE: night navy panels, cyan for bits and Lemon, amber for "this packet", red for alerts and summing; IBM Plex Sans + Plex Mono
+   LAYOUT: header and controls, then network + packet trace + result, then switch memory + controller merge; fits 1280x720 */
+:root{color-scheme:dark;--bg:#0a0f1c;--panel:#111a2c;--panel2:#0d1524;--line:#22304d;--ink:#e6ebf5;--soft:#8b98b4;--cyan:#38bdf8;--red:#f43f5e;--amber:#f59e0b;--green:#22c55e;--off:#1a2540}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.mono,dd,.clock,.v,.math{font-family:"IBM Plex Mono",ui-monospace,monospace}
+main{max-width:1320px;margin:0 auto;padding:8px max(1.2vw,10px) 12px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:2px 2px 8px;border-bottom:1px solid var(--line)}
+.logo{font-weight:700;font-size:19px}.logo span{color:var(--cyan)}
+.sub{color:var(--soft);font-size:13.5px}
+.hright{margin-left:auto;display:flex;gap:10px;align-items:center}
+.clock{color:var(--soft);font-size:14px}
+.status{font-weight:700;font-size:13.5px;padding:4px 11px;border-radius:6px;border:1px solid}
+.status.ok{color:var(--green);border-color:var(--green);background:#22c55e14}
+.status.alert{color:var(--red);border-color:var(--red);background:#f43f5e1c}
+.status.miss{color:var(--amber);border-color:var(--amber);background:#f59e0b1c}
+@media(prefers-reduced-motion:no-preference){.status.alert,.status.miss{animation:blink 1.2s ease-in-out infinite}@keyframes blink{50%{opacity:.55}}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg button{font:600 14px "IBM Plex Sans",sans-serif;min-height:38px;padding:0 14px;background:var(--panel2);color:var(--soft);border:0;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--cyan);color:#06121f}
+.seg.sm button{font-size:12.5px;min-height:28px;padding:0 9px}
+.btn{font:600 14px "IBM Plex Sans",sans-serif;min-height:38px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--cyan)}
+.btn.main{background:var(--cyan);border-color:var(--cyan);color:#06121f}
+.btn.amb{border-color:#f59e0b99;color:var(--amber)}
+.btn[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:#06121f}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hint{color:var(--soft);font-size:12.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:4px}
+.ch span{font-weight:400;color:var(--soft);font-size:12.5px}
+.rowA{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:10px;margin-top:8px}
+.rowB{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px;margin-top:10px}
+svg{display:block;width:100%;height:auto}
+.routes{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;align-items:center;font-size:12.5px;color:var(--soft)}
+.chip{font:600 12.5px "IBM Plex Sans",sans-serif;min-height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);cursor:pointer}
+.chip[aria-pressed=true]{background:#38bdf822;border-color:var(--cyan);color:var(--cyan)}
+.tc{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.5fr);gap:12px}
+.pt{font-weight:700;font-size:15px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 8px;margin:4px 0 0;font-size:13px}
+dt{color:var(--soft)}dd{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+dd i{color:var(--soft);font-style:normal;font-family:"IBM Plex Sans",sans-serif;font-size:12px}
+.cy{color:var(--cyan)}.am{color:var(--amber)}.rd{color:var(--red)}.gr{color:var(--green)}
+.kn{font-size:12px;color:var(--soft);margin-top:4px}
+ol.st{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+ol.st li{font-size:13.5px;padding:4px 8px;border-left:3px solid var(--line);opacity:.3;transition:opacity .3s}
+ol.st li.on{opacity:1}
+ol.st li.now{border-left-color:var(--amber);background:#f59e0b12}
+ol.st li b.n{color:var(--amber)}
+ol.st li span.x{display:block;color:var(--soft);font-size:12px}
+.intro{font-size:14px;color:var(--soft)}
+.intro b{color:var(--ink)}
+.res{display:grid;gap:5px}
+.rl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid #1a2440;padding-bottom:4px}
+.rl .k{font-size:13px;color:var(--soft)}
+.rl .v{font-size:clamp(18px,1.8vw,24px);font-weight:600;white-space:nowrap}
+.rl .v small{font-size:.6em;font-weight:400}
+.rl.sum .v{color:var(--red)}.rl.lem .v{color:var(--cyan)}
+.rl .d{font-size:12px;color:var(--soft)}
+.math{font-size:12px;line-height:1.6;margin-top:4px;color:#c9d3e6}
+.math b{color:var(--cyan);font-weight:600}
+.hist{display:grid;gap:3px;margin-top:6px}
+.hr{display:grid;grid-template-columns:62px minmax(0,1fr) 150px;gap:8px;align-items:center;font-size:12.5px}
+.hb{height:12px;background:var(--off);border-radius:3px;position:relative;overflow:hidden}
+.hb i{position:absolute;inset:0 auto 0 0;background:var(--cyan);border-radius:3px}
+.hr .mono{color:var(--soft);text-align:right}
+table.rt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.rt th{color:var(--soft);font-weight:400;text-align:right;padding:2px 6px;border-bottom:1px solid var(--line)}
+.rt td{padding:3px 6px;text-align:right;font-family:"IBM Plex Mono",monospace;border-bottom:1px solid #1a2440}
+.rt th:first-child,.rt td:first-child{text-align:left;font-family:inherit}
+.cap{font-size:14px;margin:2px 0 4px}
+.cap b{color:var(--cyan)}
+.note{font-size:13px;margin-top:6px}
+.hd{font-size:11.5px;fill:#8b98b4}
+.lt{font-size:13px;font-weight:600;fill:#e6ebf5}
+.ls{font-size:11px;fill:#8b98b4}
+.lsv{font-size:11px;fill:#38bdf8}
+.op{font-size:15px;font-weight:700;fill:#8b98b4}
+@media(prefers-reduced-motion:no-preference){.nb{animation:nb 2s ease-out forwards}@keyframes nb{0%,45%{fill:#f43f5e}100%{fill:#38bdf8}}.pulse{animation:pl .6s ease-in-out 3}@keyframes pl{50%{stroke-width:3.2}}}
+@media(prefers-reduced-motion:reduce){.nb{fill:#f43f5e}}
+@media(max-width:1000px){.rowA,.rowB{grid-template-columns:1fr}.tc{grid-template-columns:1fr}.hint{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo">LEMON <span>·</span> Packet tracer</div>
+  <div class="sub">2 switches · victim 10.0.0.99 · 5 other hosts · alarm at 800 packets per epoch</div>
+  <div class="hright"><span class="hint" id="hint">Space: send 1 · A: again · O: other host · R: reset</span><span class="clock" id="clock"></span><span class="status ok" id="status">NORMAL</span></div>
+</header>
+
+<nav class="bar">
+  <div class="seg" id="modes"><button data-m="trace" aria-pressed="true">Trace packets</button><button data-m="scen" aria-pressed="false">Attack scenarios</button></div>
+  <div class="grp" id="tc">
+    <button class="btn main" id="b1">▶ Send 1 packet</button>
+    <button class="btn" id="bAgain">↻ Same packet again</button>
+    <button class="btn amb" id="bOther">→ Packet to another host</button>
+    <button class="btn" data-n="10">+10</button><button class="btn" data-n="100">+100</button><button class="btn" data-n="1000">+1,000</button>
+    <button class="btn" id="bReset">Reset</button>
+  </div>
+  <div class="grp" id="sc" hidden></div>
+</nav>
+
+<section class="rowA">
+  <div class="card"><div class="ch">Network and route <span id="epoch">epoch 1</span></div>
+    <svg id="net" viewBox="0 0 460 200" role="img" aria-label="Senders, two switches, the victim and other hosts"></svg>
+    <div class="routes" id="routes">
+      <button class="chip" data-r="one">1 switch</button><button class="chip" data-r="serial" aria-pressed="true">2 in a row</button><button class="chip" data-r="parallel">side by side</button><button class="chip" data-r="mixed">mixed</button>
+    </div>
+  </div>
+  <div class="card" id="trace"></div>
+  <div class="card"><div class="ch">Controller result <span>victim 10.0.0.99</span></div><div class="res" id="res"></div></div>
+</section>
+
+<section class="rowB">
+  <div class="card"><div class="ch"><span style="color:var(--ink);font-weight:600;font-size:14px" id="inTitle">Inside Switch 1</span><div class="seg sm" id="swSel"><button data-w="0" aria-pressed="true">Switch 1</button><button data-w="1" aria-pressed="false">Switch 2</button></div></div>
+    <svg id="inside" viewBox="0 0 760 276" role="img" aria-label="Five layers, each a table of slots; the victim's slot zoomed to show its bitmap"></svg></div>
+  <div class="card"><div class="ch">Controller merge <span>victim's slot: Switch 1 OR Switch 2</span></div>
+    <svg id="merge" viewBox="0 0 500 276" role="img" aria-label="Each layer: switch 1 bitmap OR switch 2 bitmap equals the merged bitmap"></svg></div>
+</section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const fmtE = n => n < 100 ? n.toFixed(1) : fmt(n);
+const fmtS = n => n >= 100 ? fmt(n) : (+n.toFixed(2)).toString();
+const pctTxt = (a, b) => b ? `${a >= b ? '+' : ''}${Math.round((a / b - 1) * 100)}%` : '';
+const mix = x => { x = Math.imul(x ^ (x >>> 16), 0x7feb352d); x = Math.imul(x ^ (x >>> 15), 0x846ca68b); return (x ^ (x >>> 16)) >>> 0; };
+const rngOf = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/* Lemon's parameters (paper's layer cut points; demo-sized tables) */
+const T = [65536, 16384, 4096, 1024, 256, 0], S = 64, SLOTS = [0, 12, 10, 8, 6, 4], ALARM = 800, VICTIM = '10.0.0.99';
+const share = L => (T[L - 1] - T[L]) / 65536;
+const SHARE = ['', '75%', '18.75%', '4.7%', '1.2%', '0.4%'];
+const ip2n = ip => ip.split('.').reduce((a, b) => (a * 256 + +b) >>> 0, 0);
+const n2ip = n => [24, 16, 8, 0].map(s => (n >>> s) & 255).join('.');
+const Hs = dst => mix(ip2n(dst) ^ 0x27d4eb6e);
+const slotOf = (dst, L) => Hs(dst) % SLOTS[L];
+const Hd = key => mix(key ^ 0x9e3779b9) & 0xffff;
+const layerOf = h => { for (let L = 1; L < 5; L++) if (h >= T[L]) return L; return 5; };
+const Hb = key => mix(key ^ 0x85ebca6b) % S;
+const HOSTS = [];
+for (let i = 1; i < 99 && HOSTS.length < 5; i++) { const ip = '10.0.0.' + i; if ([1, 2, 3, 4, 5].every(L => slotOf(ip, L) !== slotOf(VICTIM, L))) HOSTS.push(ip); }
+
+/* packets: real UDP checksum; packet key = checksum + first 16 payload bits */
+const udpCsum = (src, dst, sport, dport, pl) => {
+  const len = 8 + pl.length; let s = 0;
+  [src >>> 16, src & 0xffff, dst >>> 16, dst & 0xffff, 17, len, sport, dport, len].forEach(v => s += v);
+  for (let i = 0; i < pl.length; i += 2) s += (pl[i] << 8) | (pl[i + 1] || 0);
+  while (s > 0xffff) s = (s & 0xffff) + Math.floor(s / 65536);
+  const c = (~s) & 0xffff; return c === 0 ? 0xffff : c;
+};
+const makePacket = (dst, r) => {
+  let a = 1 + Math.floor(r() * 222); if (a === 10 || a === 127) a++;
+  const src = ((a << 24) | (Math.floor(r() * 256) << 16) | (Math.floor(r() * 256) << 8) | (1 + Math.floor(r() * 254))) >>> 0;
+  const sport = 1024 + Math.floor(r() * 64000), dport = [53, 80, 123, 443, 8080][Math.floor(r() * 5)];
+  const payload = Uint8Array.from({length: 20}, () => Math.floor(r() * 256));
+  const c = udpCsum(src, ip2n(dst), sport, dport, payload);
+  return {dst, src, sport, dport, payload, c, key: ((c << 16) | (payload[0] << 8) | payload[1]) >>> 0};
+};
+
+/* state of one epoch */
+let route = 'serial', bits, ctr, truth, distinct, landed, epoch = 0, rPath, rPk, rHost;
+const reset = () => {
+  bits = [0, 1].map(() => [null, ...[1, 2, 3, 4, 5].map(L => Array.from({length: SLOTS[L]}, () => new Uint8Array(S)))]);
+  ctr = [new Map(), new Map()]; truth = 0; distinct = new Set(); landed = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+  rPath = rngOf(99); rPk = rngOf(2024); rHost = rngOf(55); epoch++;
+  const rb = rngOf(7);
+  HOSTS.forEach((h, i) => { for (let k = 0; k < [9, 22, 5, 30, 14][i]; k++) apply(makePacket(h, rb), pathFor(rb)); });
+};
+const pathFor = (r = rPath) => {
+  if (route === 'one') return [0];
+  if (route === 'serial') return [0, 1];
+  if (route === 'parallel') return [r() < .5 ? 0 : 1];
+  const x = r(); return x < .5 ? [0, 1] : x < .75 ? [0] : [1];
+};
+const preview = (P, path) => { const h = Hd(P.key), L = layerOf(h), b = Hb(P.key), slot = slotOf(P.dst, L); return {h, L, b, slot, path, was: path.map(s => bits[s][L][slot][b])}; };
+const apply = (P, path) => {
+  const v = P.dst === VICTIM, pr = preview(P, path), repeat = v && distinct.has(P.key);
+  path.forEach(s => { bits[s][pr.L][pr.slot][pr.b] = 1; ctr[s].set(P.dst, (ctr[s].get(P.dst) || 0) + 1); if (v) landed[s][pr.L]++; });
+  if (v) { truth++; distinct.add(P.key); }
+  return {...pr, P, repeat, fresh: pr.was.map(w => !w)};
+};
+const vslot = L => slotOf(VICTIM, L);
+const merged = L => { const a = bits[0][L][vslot(L)], b = bits[1][L][vslot(L)]; return a.map((x, i) => x | b[i]); };
+const estimate = () => {
+  const free = [0, 1, 2, 3, 4, 5].map(L => L ? merged(L).filter(x => !x).length : 0);
+  for (let L = 1; L <= 5; L++) if (free[L] / S >= 0.2) { const lc = free[L] === S ? 0 : -S * Math.log(free[L] / S); return {L, Z: free[L], lc, e: lc / share(L), free}; }
+  return {L: 0, e: NaN, free};
+};
+const vctr = s => ctr[s].get(VICTIM) || 0;
+const verdict = e => (isNaN(e.e) || e.e >= ALARM) ? 'alert' : truth >= ALARM ? 'miss' : 'ok';
+
+/* network map */
+const N = {A: [50, 100, 'Senders', 'botnet'], S1: [182, 46], S2: [300, 154], V: [410, 48, 'Victim', '10.0.0.99'], O: [410, 154, 'Others', '5 hosts']};
+const victimLinks = () => route === 'one' ? ['A-S1', 'S1-V'] : route === 'serial' ? ['A-S1', 'S1-S2', 'S2-V'] : route === 'parallel' ? ['A-S1', 'S1-V', 'A-S2', 'S2-V'] : ['A-S1', 'S1-S2', 'S2-V', 'S1-V', 'A-S2'];
+const box = (k, w, t, s, col) => { const [x, y] = N[k]; return `<rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="7" fill="#0d1524" stroke="${col}" stroke-width="2"/><text x="${x}" y="${y - 3}" text-anchor="middle" font-size="14" font-weight="600" fill="#e6ebf5">${t}</text><text x="${x}" y="${y + 14}" text-anchor="middle" font-size="11.5" font-family="IBM Plex Mono, monospace" fill="#8b98b4">${s}</text>`; };
+const drawNet = () => {
+  const on = victimLinks(), all = ['A-S1', 'A-S2', 'S1-S2', 'S1-V', 'S2-V', 'S1-O', 'S2-O'];
+  const ln = k => { const [a, b] = k.split('-'), act = on.includes(k); return `<line x1="${N[a][0]}" y1="${N[a][1]}" x2="${N[b][0]}" y2="${N[b][1]}" stroke="${act ? '#38bdf8' : '#2a3a5c'}" stroke-width="${act ? 2.5 : 1.2}" ${act ? '' : 'stroke-dasharray="4 5"'}/>`; };
+  const v = verdict(estimate());
+  $('net').innerHTML = all.map(ln).join('') + '<g id="dots"></g>' + box('A', 84, 'Senders', 'botnet', '#f43f5e') +
+    box('S1', 104, 'Switch 1', 'ctr ' + fmt(vctr(0)), '#38bdf8') + box('S2', 104, 'Switch 2', route === 'one' ? 'idle' : 'ctr ' + fmt(vctr(1)), route === 'one' ? '#2a3a5c' : '#38bdf8') +
+    box('V', 88, 'Victim', '10.0.0.99', v === 'alert' ? '#f43f5e' : v === 'miss' ? '#f59e0b' : '#22c55e') + box('O', 88, 'Others', '5 hosts', '#8b98b4');
+  $('epoch').textContent = 'epoch ' + epoch;
+};
+let anim = 0;
+const animateDots = list => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !list.length) return;
+  const g = $('dots'); if (!g) return;
+  const id = ++anim, t0 = performance.now(), dur = 1000, gap = Math.min(90, 1300 / list.length);
+  const pts = it => [N.A, ...it.path.map(s => s ? N.S2 : N.S1), it.dst === VICTIM ? N.V : N.O];
+  const dots = list.map(it => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('r', list.length === 1 ? 7 : 5); c.setAttribute('fill', it.dst === VICTIM ? '#f43f5e' : '#f59e0b'); g.appendChild(c); return [c, pts(it)]; });
+  const at = (p, f) => { const n = p.length - 1, s = Math.min(n - 1, Math.floor(f * n)), u = f * n - s; return [p[s][0] + (p[s + 1][0] - p[s][0]) * u, p[s][1] + (p[s + 1][1] - p[s][1]) * u]; };
+  const tick = now => {
+    if (id !== anim) { dots.forEach(([c]) => c.remove()); return; }
+    let alive = false;
+    dots.forEach(([c, p], i) => { const f = (now - t0 - i * gap) / dur; if (f < 0) { c.setAttribute('opacity', 0); alive = true; return; } if (f > 1) { c.remove(); return; } const [x, y] = at(p, f); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('opacity', 1); alive = true; });
+    if (alive) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+
+/* switch memory: layers of slots, victim's slot zoomed */
+let viewSw = 0, curF = null;
+const cells = (x, y, arr, pitch, size, fresh, focus) => {
+  let s = '';
+  for (let i = 0; i < S; i++) {
+    const cx = (x + (i % 16) * pitch).toFixed(1), cy = (y + Math.floor(i / 16) * pitch).toFixed(1);
+    s += `<rect x="${cx}" y="${cy}" width="${size}" height="${size}" rx="1" fill="${arr[i] ? '#38bdf8' : '#1a2540'}"${arr[i] && fresh && fresh.has(i) ? ' class="nb"' : ''}/>`;
+  }
+  if (focus >= 0) s += `<rect x="${(x + (focus % 16) * pitch - 1.8).toFixed(1)}" y="${(y + Math.floor(focus / 16) * pitch - 1.8).toFixed(1)}" width="${size + 3.6}" height="${size + 3.6}" rx="2" fill="none" stroke="#f59e0b" stroke-width="1.8"/>`;
+  return s;
+};
+const drawInside = (F, fresh) => {
+  const sw = viewSw, X0 = 98, MC = 2.4, TW = 16 * MC, TH = 4 * MC, GAP = 3.5, ZX = 628, ZP = 7.6, ZC = 6.8, RH = 50, Y0 = 26, ZH = 4 * ZP - .8;
+  $('inTitle').textContent = `Inside Switch ${sw + 1}` + (F && F.path && !F.path.includes(sw) ? ' (this packet did not cross it)' : '');
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.w === sw));
+  let s = `<text x="0" y="14" class="hd">Layer</text><text x="${X0}" y="14" class="hd">Table of slots: one tile = one slot = one 64-bit bitmap</text><text x="${ZX}" y="14" class="hd">Victim's slot, zoomed</text>`;
+  for (let L = 1; L <= 5; L++) {
+    const y0 = Y0 + (L - 1) * RH, vs = vslot(L), zy = y0 + 6, ty = zy + (ZH - TH) / 2, vx = X0 + vs * (TW + GAP);
+    const hot = F && F.stage >= 2 && F.L === L, other = F && F.P.dst !== VICTIM ? slotOf(F.P.dst, L) : -1;
+    if (hot) s += `<rect x="1" y="${y0 + 1}" width="758" height="${RH - 3}" rx="6" fill="#f59e0b10" stroke="#f59e0b66"/>`;
+    s += `<polygon points="${vx + TW},${ty} ${ZX},${zy} ${ZX},${zy + ZH} ${vx + TW},${ty + TH}" fill="#38bdf814" stroke="#38bdf833"/>`;
+    for (let i = 0; i < SLOTS[L]; i++) {
+      const tx = X0 + i * (TW + GAP), isV = i === vs, isO = F && F.stage >= 1 && i === other;
+      s += `<rect x="${tx}" y="${ty}" width="${TW}" height="${TH}" fill="#0d1524" stroke="${isV ? '#38bdf8' : isO ? '#f59e0b' : '#2a3a5c'}" stroke-width="${isV || isO ? 1.5 : .8}"${isV && F && F.stage === 1 && F.P.dst === VICTIM ? ' class="pulse"' : ''}/>`;
+      const bm = bits[sw][L][i];
+      for (let j = 0; j < S; j++) if (bm[j]) s += `<rect x="${(tx + (j % 16) * MC).toFixed(1)}" y="${(ty + Math.floor(j / 16) * MC).toFixed(1)}" width="${MC - .3}" height="${MC - .3}" fill="${isV ? '#38bdf8' : isO ? '#f59e0b' : '#6b86b8'}"/>`;
+      if (isO && F.stage >= 3 && F.L === L && F.path.includes(sw)) s += `<rect x="${tx + (F.b % 16) * MC - 1.2}" y="${ty + Math.floor(F.b / 16) * MC - 1.2}" width="${MC + 2.1}" height="${MC + 2.1}" fill="none" stroke="#f59e0b" stroke-width="1"/>`;
+    }
+    const zf = F && F.stage >= 3 && F.L === L && F.P.dst === VICTIM && F.path.includes(sw) ? F.b : -1;
+    const fz = fresh && fresh.L === L && fresh.sw.includes(sw) ? new Set([fresh.b]) : null;
+    s += cells(ZX, zy, bits[sw][L][vs], ZP, ZC, fz, zf);
+    s += `<text x="0" y="${y0 + 15}" class="lt">Layer ${L}</text><text x="0" y="${y0 + 29}" class="ls">${SHARE[L]} · ${SLOTS[L]} slots</text><text x="0" y="${y0 + 42}" class="lsv">victim: slot #${vs}</text>`;
+    s += `<text x="${ZX - 6}" y="${zy + ZH + 9}" text-anchor="end" class="ls">${fmt(landed[sw][L])} victim pkts here</text>`;
+  }
+  $('inside').innerHTML = s;
+};
+const drawMerge = (F, fresh) => {
+  const BX = [80, 214, 348], P = 6.4, C = 5.6, RH = 50, Y0 = 26, BW = 16 * P - .8, BH = 4 * P - .8, est = estimate();
+  let s = `<text x="0" y="14" class="hd">Layer</text><text x="${BX[0]}" y="14" class="hd">Switch 1</text><text x="${BX[1]}" y="14" class="hd">Switch 2</text><text x="${BX[2]}" y="14" class="hd">Merged (OR)</text>`;
+  for (let L = 1; L <= 5; L++) {
+    const y0 = Y0 + (L - 1) * RH, by = y0 + 10, Z = est.free[L], read = est.L === L, hot = F && F.stage >= 2 && F.L === L;
+    if (hot) s += `<rect x="1" y="${y0 + 1}" width="498" height="${RH - 3}" rx="6" fill="#f59e0b10" stroke="#f59e0b66"/>`;
+    const fv = F && F.stage >= 3 && F.L === L && F.P.dst === VICTIM;
+    const fs = w => fresh && fresh.L === L && fresh.sw.includes(w) ? new Set([fresh.b]) : null;
+    s += `<g opacity="1">${cells(BX[0], by, bits[0][L][vslot(L)], P, C, fs(0), fv && F.path.includes(0) ? F.b : -1)}</g>`;
+    s += `<g opacity="${route === 'one' ? .35 : 1}">${cells(BX[1], by, bits[1][L][vslot(L)], P, C, fs(1), fv && F.path.includes(1) ? F.b : -1)}</g>`;
+    s += cells(BX[2], by, merged(L), P, C, fresh && fresh.L === L ? new Set([fresh.b]) : null, fv ? F.b : -1);
+    s += `<text x="${(BX[0] + BW + BX[1]) / 2}" y="${by + BH / 2 + 5}" text-anchor="middle" class="op">OR</text><text x="${(BX[1] + BW + BX[2]) / 2}" y="${by + BH / 2 + 5}" text-anchor="middle" class="op">=</text>`;
+    if (read) s += `<rect x="${BX[2] - 3}" y="${by - 3}" width="${BW + 6}" height="${BH + 6}" rx="3" fill="none" stroke="#38bdf8" stroke-width="1.6"/><text x="${BX[2] + BW + 8}" y="${by + BH / 2 + 4}" font-size="12" font-weight="600" fill="#38bdf8">◀ read</text>`;
+    s += `<text x="0" y="${y0 + 18}" class="lt">L${L}</text><text x="0" y="${y0 + 33}" class="ls" ${Z / S < .2 ? 'style="fill:#f59e0b"' : ''}>${Z}/64 free</text>`;
+  }
+  $('merge').innerHTML = s;
+};
+
+/* controller result with the maths */
+const drawResult = () => {
+  const e = estimate(), sum = vctr(0) + vctr(1);
+  let math;
+  if (!truth) math = 'No packets to the victim yet.';
+  else if (isNaN(e.e)) math = 'Every layer is less than 20% free: Lemon reports overflow.';
+  else math = `1. Read <b>layer ${e.L}</b>: first layer with ≥ 20% free (${e.Z}/64)<br>2. Packets there ≈ −64·ln(${e.Z}/64) = <b>${fmtE(e.lc)}</b><br>3. Layer ${e.L} gets ${SHARE[e.L]} of packets: ${fmtE(e.lc)} × ${fmtS(1 / share(e.L))} = <b>${fmtE(e.e)}</b>`;
+  $('res').innerHTML =
+    `<div class="rl"><div><div class="k">Sent to the victim (truth)</div><div class="d">${fmt(distinct.size)} different packets</div></div><div class="v">${fmt(truth)}</div></div>` +
+    `<div class="rl sum"><div><div class="k">Counters added up (Jaqen-style)</div><div class="d">Switch 1 ${fmt(vctr(0))} + Switch 2 ${fmt(vctr(1))}</div></div><div class="v">${fmt(sum)} <small>${pctTxt(sum, truth)}</small></div></div>` +
+    `<div class="rl lem"><div><div class="k">Lemon (merged bitmaps)</div><div class="d">alarm at ${ALARM}</div></div><div class="v">${isNaN(e.e) ? 'overflow' : fmtE(e.e)} <small>${isNaN(e.e) ? '' : pctTxt(e.e, truth)}</small></div></div>` +
+    `<div class="math">${math}</div>`;
+  const v = verdict(e), st = $('status');
+  st.className = 'status ' + v; st.textContent = v === 'alert' ? 'ALERT · DDoS on 10.0.0.99' : v === 'miss' ? 'UNDETECTED FLOOD' : 'NORMAL';
+};
+const renderAll = (F = curF, fresh = null, net = true) => { curF = F; if (net) drawNet(); drawInside(F, fresh); drawMerge(F, fresh); drawResult(); };
+
+/* trace card */
+const hex2 = n => n.toString(16).toUpperCase().padStart(2, '0');
+const ruler = (h, L) => {
+  const X = v => 4 + v / 65536 * 292, b = [[1, 16384, 65536], [2, 4096, 16384], [3, 1024, 4096], [4, 256, 1024], [5, 0, 256]];
+  return `<svg viewBox="0 0 300 24" style="margin-top:3px;max-width:340px">${b.map(([l, a, c]) => `<rect x="${X(a)}" y="9" width="${Math.max(1.4, X(c) - X(a))}" height="11" fill="${l === L ? '#f59e0b' : '#1a2540'}" stroke="#22304d" stroke-width=".6"/>`).join('')}<text x="${X(40960)}" y="18" text-anchor="middle" font-size="8.5" fill="${L === 1 ? '#06121f' : '#8b98b4'}">layer 1</text><text x="${X(10240)}" y="18" text-anchor="middle" font-size="8.5" fill="${L === 2 ? '#06121f' : '#8b98b4'}">layer 2</text><path d="M${X(h) - 4} 1 L${X(h) + 4} 1 L${X(h)} 8 Z" fill="#f59e0b"/></svg>`;
+};
+const traceCard = (P, no, pr) => {
+  const v = P.dst === VICTIM, key = P.key.toString(16).toUpperCase().padStart(8, '0');
+  const slots = [1, 2, 3, 4, 5].map(L => '#' + slotOf(P.dst, L)).join(' · ');
+  return `<div class="ch">Packet trace <span>${v ? (distinct.has(P.key) ? 'a copy of an earlier packet' : 'new packet to the victim') : 'packet to another host'}</span></div><div class="tc">
+    <div><div class="pt">Packet #${no}</div><dl>
+      <dt>dst</dt><dd><b class="${v ? 'cy' : 'am'}">${P.dst}</b></dd>
+      <dt>src</dt><dd>${n2ip(P.src)}:${P.sport}</dd>
+      <dt>dport</dt><dd>${P.dport} · UDP</dd>
+      <dt>payload</dt><dd>${[...P.payload.slice(0, 5)].map(hex2).join(' ')} …</dd>
+      <dt>checksum</dt><dd>0x${hex2(P.c >> 8)}${hex2(P.c & 255)}</dd>
+      <dt>packet key</dt><dd><b class="am">0x${key.slice(0, 4)} ${key.slice(4)}</b></dd></dl>
+      <div class="kn">flow key = dst · packet key = checksum + first 16 payload bits</div></div>
+    <ol class="st">
+      <li id="s1"><b class="n">① Slot</b> · Hs(${P.dst}) → slots ${slots}<span class="x">one slot per layer (1 to 5) · the same for every packet to this host</span></li>
+      <li id="s2"><b class="n">② Layer</b> · Hd(key) = <b>${fmt(pr.h)}</b> → layer ${pr.L}<span class="x">layer ${pr.L} owns ${fmt(T[pr.L])} to ${fmt(T[pr.L - 1] - 1)}</span>${ruler(pr.h, pr.L)}</li>
+      <li id="s3"><b class="n">③ Bit</b> · Hb(key) = <b>${pr.b}</b> → bit ${pr.b} of slot #${pr.slot}<span class="x">amber box in the zoom and in the merge</span></li>
+      <li id="s4"><b class="n">④ Result</b> · <span id="s4t">…</span></li>
+    </ol></div>`;
+};
+const resultTxt = ef => {
+  const names = ef.path.map(s => 'Switch ' + (s + 1)).join(' and ');
+  if (ef.P.dst !== VICTIM) return `${names} set bit ${ef.b} in slot #${ef.slot}, the other host's slot. The victim's bitmaps did not change.`;
+  if (ef.repeat) return `Same packet, same layer, slot and bit: bit ${ef.b} was already on, so no bitmap changes. The counters still go up by ${ef.path.length}.`;
+  if (!ef.fresh.some(Boolean)) return `Bit ${ef.b} was already on (another packet hit it first). Linear counting allows for these collisions.`;
+  if (ef.path.length === 2) return `<span class="cy">Both switches turned on the same bit ${ef.b}.</span> The OR keeps it as one bit: counted once. Counters went up by 2.`;
+  return `Only ${names} saw this packet and turned on bit ${ef.b}. Counters went up by 1.`;
+};
+const setStage = n => { for (let i = 1; i <= 4; i++) { const el = $('s' + i); if (el) { el.classList.toggle('on', i <= n); el.classList.toggle('now', i === n); } } };
+const introCard = () => `<div class="ch">Packet trace <span>step by step</span></div><div class="intro"><p style="margin:2px 0 8px">Press <b>▶ Send 1 packet</b> (or Space). The trace lights up in order:</p><ol class="st"><li class="on"><b class="n">① Slot</b> · the destination picks one slot in every layer</li><li class="on"><b class="n">② Layer</b> · the packet's own key picks one layer</li><li class="on"><b class="n">③ Bit</b> · the key picks one bit inside that slot's bitmap</li><li class="on"><b class="n">④ Result</b> · each switch on the path turns that bit on</li></ol></div>`;
+
+let pend = null, timers = [], pktNo = 0, lastVictim = null, hostI = 0;
+const stopTimers = () => { timers.forEach(clearTimeout); timers = []; };
+const finish = () => {
+  if (!pend || pend.done) return;
+  pend.done = true;
+  const ef = apply(pend.P, pend.path);
+  const fresh = ef.P.dst === VICTIM ? {L: ef.L, b: ef.b, sw: ef.path.filter((s, i) => ef.fresh[i])} : null;
+  renderAll({...pend.F, stage: 4}, fresh);
+  const t = $('s4t'); if (t) t.innerHTML = resultTxt(ef);
+  setStage(4);
+  fit();
+};
+const traceSend = P => {
+  stopTimers(); finish();
+  const path = pathFor(), pr = preview(P, path), no = ++pktNo;
+  if (P.dst === VICTIM) lastVictim = P;
+  viewSw = path.includes(0) ? 0 : 1;
+  const F = {P, L: pr.L, b: pr.b, slot: pr.slot, path, stage: 0};
+  pend = {P, path, F, done: false};
+  $('trace').innerHTML = traceCard(P, no, pr);
+  renderAll(F); animateDots([{path, dst: P.dst}]);
+  [1, 2, 3].forEach((st, k) => timers.push(setTimeout(() => { setStage(st); renderAll({...F, stage: st}, null, false); }, 300 + k * 750)));
+  timers.push(setTimeout(finish, 300 + 3 * 750));
+  fit();
+};
+
+/* batches and scenarios */
+const histCard = (title, cap, hist, n, note) => {
+  const rows = [1, 2, 3, 4, 5].map(L => `<div class="hr"><span>layer ${L}</span><span class="hb"><i style="width:${n ? Math.max(hist[L] ? 1 : 0, hist[L] / n * 100) : 0}%"></i></span><span class="mono">${fmt(hist[L])} · ${n ? Math.round(hist[L] / n * 100) : 0}% <span style="color:#5d6b8a">(${['', '75', '19', '4.7', '1.2', '0.4'][L]}%)</span></span></div>`).join('');
+  return `<div class="ch">${title} <span>where the victim's packets landed (expected share)</span></div>${cap ? `<p class="cap">${cap}</p>` : ''}<div class="hist">${rows}</div>${note ? `<div class="note">${note}</div>` : ''}`;
+};
+const runList = (list, animate = true) => {
+  const hist = [0, 0, 0, 0, 0, 0], dots = []; let nNew = 0;
+  list.forEach((P, k) => { const path = pathFor(), ef = apply(P, path); hist[ef.L]++; if (ef.fresh.some(Boolean)) nNew++; if (k < 24) dots.push({path, dst: P.dst}); });
+  viewSw = 0; renderAll(null); if (animate) animateDots(dots);
+  return {hist, nNew};
+};
+const bulk = n => {
+  stopTimers(); finish();
+  const list = Array.from({length: n}, () => makePacket(VICTIM, rPk)); lastVictim = list[n - 1];
+  const r = runList(list);
+  $('trace').innerHTML = histCard(`Batch of ${fmt(n)} packets`, '', r.hist, n, `${fmt(r.nNew)} of them turned on a new bit; the others landed on bits already on.`);
+  fit();
+};
+const FLOOD = (r => Array.from({length: 1000}, () => makePacket(VICTIM, r)))(rngOf(77));
+const BIG = (r => Array.from({length: 20000}, () => makePacket(VICTIM, r)))(rngOf(78));
+const FEW = (r => Array.from({length: 50}, () => makePacket(VICTIM, r)))(rngOf(79));
+const QUIET = (r => Array.from({length: 300}, () => makePacket(VICTIM, r)))(rngOf(80));
+const COPIES = Array.from({length: 20000}, (_, k) => FEW[k % 50]);
+const ROUTE = {one: '1 switch', serial: '2 in a row', parallel: 'side by side', mixed: 'mixed'};
+const SCEN = [
+  {name: 'Normal traffic', cap: '<b>Normal traffic.</b> 300 packets to the victim in one epoch. Lemon stays below the alarm level.', list: QUIET},
+  {name: 'Over-counting', cap: '<b>Flood through 2 switches in a row.</b> Summing counts every packet twice; Lemon ORs the bitmaps and counts each once.', list: FLOOD},
+  {name: 'Route change', cap: '<b>Same 1,000 packets, three routes,</b> one epoch each. The counters change with the route; Lemon does not.', multi: true},
+  {name: 'Big flood', cap: '<b>Big flood, 20,000 packets.</b> Layers 1 to 4 fill up, so Lemon reads layer 5 and scales up.', list: BIG},
+  {name: 'Flood of copies', cap: '<b>Flood of copies.</b> 20,000 packets made of only 50 different ones. Copies hit the same bits, so Lemon sees about 50.', list: COPIES}
+];
+let token = 0, curS = 0;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const verdictLine = () => { const e = estimate(), v = verdict(e); return v === 'alert' ? `<span class="rd">ALERT</span>: Lemon ${fmtE(e.e)} ≥ alarm ${ALARM}.` : v === 'miss' ? `<span class="am">MISSED</span>: the victim got ${fmt(truth)} packets but Lemon reports ${fmtE(e.e)}. The paper proposes an extra counter for this (§7) but never tests it.` : `<span class="gr">NORMAL</span>: Lemon ${fmtE(e.e)}, below the alarm.`; };
+const startScen = async i => {
+  curS = i; const t = ++token, sc = SCEN[i];
+  stopTimers(); pend = null;
+  $('sc').querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  route = 'serial'; reset(); renderAll(null);
+  if (!sc.multi) {
+    const r = runList(sc.list);
+    $('trace').innerHTML = histCard(sc.name, sc.cap, r.hist, sc.list.length, verdictLine());
+    fit(); return;
+  }
+  const res = [];
+  for (const r of ['serial', 'parallel', 'mixed']) {
+    if (t !== token) return;
+    route = r; if (res.length) reset();
+    const out = runList(FLOOD), e = estimate();
+    res.push([ROUTE[r], vctr(0) + vctr(1), e.e]);
+    const same = res.every(x => x[2] === res[0][2]);
+    $('trace').innerHTML = histCard(sc.name, sc.cap, out.hist, 1000, '') + `<table class="rt"><tr><th>Route (epoch)</th><th>Truth</th><th>Counters</th><th>Lemon</th></tr>${res.map(x => `<tr><td>${x[0]}</td><td>1,000</td><td class="rd">${fmt(x[1])}</td><td class="cy">${fmtE(x[2])}</td></tr>`).join('')}</table>` + (res.length === 3 && same ? `<div class="note cy">Lemon gave the same number on all three routes, to the last digit.</div>` : '');
+    syncRoutes(); fit();
+    await wait(2200);
+  }
+};
+
+/* controls */
+const syncRoutes = () => document.querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === route));
+let mode = 'trace';
+const setMode = m => {
+  mode = m; token++; stopTimers(); pend = null;
+  document.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+  $('tc').hidden = m !== 'trace'; $('sc').hidden = m !== 'scen';
+  $('routes').style.display = m === 'trace' ? '' : 'none';
+  $('hint').textContent = m === 'trace' ? 'Space: send 1 · A: again · O: other host · R: reset' : 'Keys 1 to 5: run a scenario';
+  route = 'serial'; syncRoutes(); reset(); renderAll(null);
+  $('trace').innerHTML = m === 'trace' ? introCard() : `<div class="ch">Attack scenarios</div><p class="intro">Each scenario is a separate epoch on a clean network. Pick one above (or press 1 to 5).</p>`;
+  fit();
+};
+$('sc').innerHTML = SCEN.map((s, i) => `<button class="btn" data-sc="${i}">${i + 1}. ${s.name}</button>`).join('');
+$('sc').querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => startScen(+b.dataset.sc)));
+document.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+document.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { finish(); stopTimers(); route = b.dataset.r; syncRoutes(); renderAll(curF); }));
+document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { viewSw = +b.dataset.w; drawInside(curF, null); }));
+const sendOne = () => traceSend(makePacket(VICTIM, rPk));
+const sendAgain = () => lastVictim ? traceSend(lastVictim) : sendOne();
+const sendOther = () => traceSend(makePacket(HOSTS[hostI++ % HOSTS.length], rHost));
+const doReset = () => { stopTimers(); pend = null; pktNo = 0; lastVictim = null; hostI = 0; reset(); curF = null; viewSw = 0; renderAll(null); $('trace').innerHTML = introCard(); fit(); };
+$('b1').addEventListener('click', sendOne); $('bAgain').addEventListener('click', sendAgain); $('bOther').addEventListener('click', sendOther); $('bReset').addEventListener('click', doReset);
+document.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => bulk(+b.dataset.n)));
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (mode === 'trace') {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sendOne(); }
+    else if (e.key === 'a' || e.key === 'A') sendAgain();
+    else if (e.key === 'o' || e.key === 'O') sendOther();
+    else if (e.key === 'r' || e.key === 'R') doReset();
+  } else if (/^[1-5]$/.test(e.key)) startScen(+e.key - 1);
+  else if (e.key === 'r' || e.key === 'R') startScen(curS);
+});
+
+/* clock and fit to screen */
+const tick = () => { $('clock').textContent = new Date().toLocaleTimeString('en-GB'); };
+setInterval(tick, 1000); tick();
+const fit = () => {
+  const m = document.querySelector('main'); m.style.zoom = 1;
+  if (innerWidth < 1000) return;
+  const need = document.querySelector('.rowB').getBoundingClientRect().bottom + 16;
+  m.style.zoom = Math.max(0.6, Math.min(1, innerHeight / need));
+};
+addEventListener('resize', fit);
+document.addEventListener('pointerup', e => { const b = e.target.closest && e.target.closest('button'); if (b) setTimeout(() => b.blur(), 0); });
+setMode('trace');
+if (document.fonts) document.fonts.ready.then(fit);
+}
+</script>
+</body>
+</html>
